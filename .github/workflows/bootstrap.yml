@@ -1,0 +1,51 @@
+name: Kaynak ice aktar (tek seferlik)
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_page:
+        description: "Kaynak arsivinin indirme sayfasi"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Arsivi indir ve ac
+        env:
+          ARCHIVE_PAGE: ${{ inputs.archive_page }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, urllib.request
+          req = urllib.request.Request(os.environ["ARCHIVE_PAGE"], headers={"User-Agent": "Mozilla/5.0"})
+          html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "ignore")
+          m = re.search(r'https://tmpfiles\.org/dl/[^"\']+', html)
+          assert m, "indirme baglantisi bulunamadi"
+          link = m.group(0)
+          req2 = urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0"})
+          data = urllib.request.urlopen(req2, timeout=120).read()
+          open("/tmp/source.tar.gz", "wb").write(data)
+          print("Arsiv boyutu:", len(data))
+          PY
+          tar -xzf /tmp/source.tar.gz -C .
+          sha256sum /tmp/source.tar.gz
+
+      - name: Kaynagi commitle ve gecici dosyayi kaldir
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/bootstrap.yml
+          git add -A
+          git status --short
+          git commit -m "Hırt Simülatörü v1.0 kaynak kodu ve Windows derleme iş akışı"
+          git push origin HEAD:main
